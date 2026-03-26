@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>KS2 SATs Practice App</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--blue:#4f7cff;--blue-l:#eef1ff;--blue-d:#2a4fd6;--green:#22c55e;--green-l:#f0fdf4;--amber:#f59e0b;--red:#ef4444;--red-l:#fef2f2;--purple:#8b5cf6;--purple-l:#f5f3ff;--teal:#06b6d4;--bg:#f4f7ff;--card:#fff;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;}
+body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+#root{min-height:100vh;display:flex;flex-direction:column}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin 1s linear infinite}
+.step-anim{animation:fadeUp .35s ease both}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+/* ─── CONSTANTS ─── */
+const YEARS = Array.from({length:8},(_,i)=>2018+i);
+const PAPERS = {
+  Maths:    ['Paper 1 (Arithmetic)','Paper 2 (Reasoning)','Paper 3 (Reasoning)'],
+  Arithmetic:['Paper 1'],
+  SPaG:     ['Paper 1 (Grammar & Punctuation)','Paper 2 (Grammar Test)'],
+  Reading:  ['Paper 1']
+};
+const SUBJECTS = [
+  {id:'Maths',    icon:'➕',label:'Maths',       sub:'Papers 1, 2 & 3 · 2018–2025',color:'#4f7cff'},
+  {id:'Arithmetic',icon:'🔢',label:'Arithmetic',  sub:'Paper 1 · 2018–2025',         color:'#22c55e'},
+  {id:'SPaG',     icon:'✏️',label:'GPS / SPaG',  sub:'Grammar, Punctuation & Spelling',color:'#8b5cf6'},
+  {id:'Reading',  icon:'📖',label:'Reading',      sub:'Papers · 2018–2025',           color:'#f59e0b'},
+];
+
+/* ─── PUNCTUATION GUIDE ─── */
+const PUNCT = [
+  {sym:'.',  name:'Full Stop',        use:'Ends a sentence.',                          ex:'The cat sat on the mat.'},
+  {sym:',',  name:'Comma',            use:'Separates list items or clauses.',          ex:'I like cats, dogs, and rabbits.'},
+  {sym:'?',  name:'Question Mark',    use:'Ends a question.',                          ex:'What time is it?'},
+  {sym:'!',  name:'Exclamation Mark', use:'Shows strong feeling or surprise.',         ex:'Watch out!'},
+  {sym:'"…"',name:'Inverted Commas',  use:'Shows speech (speech marks).',             ex:'"Hello," said Tom.'},
+  {sym:"'",  name:'Apostrophe',       use:'Ownership or missing letters.',             ex:"The dog's bowl. It's raining."},
+  {sym:':',  name:'Colon',            use:'Introduces a list or explanation.',         ex:'You need: eggs, flour and milk.'},
+  {sym:';',  name:'Semi-colon',       use:'Links two related sentences.',              ex:'I was tired; I went to bed.'},
+  {sym:'—',  name:'Dash',             use:'Adds extra info or a dramatic pause.',      ex:'She ran — and never looked back.'},
+  {sym:'(…)',name:'Brackets',         use:'Adds extra information aside.',             ex:'The dog (a retriever) barked.'},
+  {sym:'…',  name:'Ellipsis',         use:'Shows a pause or something left out.',      ex:'She opened the door and…'},
+  {sym:'-',  name:'Hyphen',           use:'Joins words together.',                     ex:'A well-known author.'},
+];
+
+/* ─── WORD CLASSES ─── */
+const WORD_CLASSES = [
+  {name:'Noun',       desc:'A person, place or thing.',                  ex:'dog, London, happiness',  color:'#3b82f6',bg:'#eff6ff'},
+  {name:'Verb',       desc:'An action or state of being.',               ex:'run, jump, is, was',      color:'#22c55e',bg:'#f0fdf4'},
+  {name:'Adjective',  desc:'Describes a noun.',                          ex:'big, red, happy, cold',   color:'#f59e0b',bg:'#fffbeb'},
+  {name:'Adverb',     desc:'Describes a verb or adjective.',             ex:'quickly, very, often',    color:'#8b5cf6',bg:'#f5f3ff'},
+  {name:'Pronoun',    desc:'Replaces a noun.',                           ex:'he, she, they, it, we',   color:'#ef4444',bg:'#fef2f2'},
+  {name:'Preposition',desc:'Shows position or time.',                    ex:'on, under, before, after',color:'#06b6d4',bg:'#ecfeff'},
+  {name:'Conjunction',desc:'Joins words or clauses.',                    ex:'and, but, because, when', color:'#10b981',bg:'#f0fdf4'},
+  {name:'Determiner', desc:'Goes before a noun.',                        ex:'the, a, an, some, this',  color:'#f43f5e',bg:'#fff1f2'},
+];
+
+/* ─── MATHS OP GUIDES ─── */
+const MATHS_OPS = {
+  subtract:{icon:'➖',title:'This is a Subtraction question',color:'#ef4444',bg:'#fef2f2',
+    steps:['Write the bigger number on top, smaller below, digits in columns.','Start from the ones (right-hand) column first.','Subtract bottom digit from top. If top is smaller, borrow 10 from the next column.','Work left through tens, hundreds, thousands…','Check: add your answer + small number — do you get the big number back?'],
+    tip:'🔑 Key words: subtract, minus, take away, difference, how much more/less, −'},
+  add:{icon:'➕',title:'This is an Addition question',color:'#22c55e',bg:'#f0fdf4',
+    steps:['Line up digits in columns — ones under ones, tens under tens.','Add from the ones column (right) first.','If a column totals 10 or more, write the units and carry the tens left.','Work left through all columns.','Check by subtracting one number from your answer.'],
+    tip:'🔑 Key words: add, plus, total, sum, altogether, combined, how many in all'},
+  multiply:{icon:'✖️',title:'This is a Multiplication question',color:'#4f7cff',bg:'#eef1ff',
+    steps:['Write larger number on top, smaller below.','Multiply by the ones digit — write the answer.','Multiply by the tens digit — add a zero placeholder first, then multiply.','Add all your rows together at the end.','Check: answer ÷ one number should give the other number.'],
+    tip:'🔑 Key words: multiply, times, product, lots of, groups of, per, each, ×'},
+  divide:{icon:'➗',title:'This is a Division question',color:'#8b5cf6',bg:'#f5f3ff',
+    steps:['Write number being divided inside the bus-stop bracket.','Put the divisor (number dividing by) on the left.','How many times does the divisor go into the first digit? Write it above.','Carry any remainder to the next digit. Repeat all the way across.','Check: answer × divisor = original number.'],
+    tip:'🔑 Key words: divide, share equally, split, how many groups, quotient, ÷'},
+  fraction:{icon:'½',title:'This is a Fractions question',color:'#06b6d4',bg:'#ecfeff',
+    steps:['Denominator (bottom) = total equal parts. Numerator (top) = parts you have.','To find a fraction of a number: ÷ by denominator, × by numerator.','To add/subtract fractions: make denominators the same first.','To multiply fractions: multiply tops together and bottoms together.','To simplify: divide top and bottom by the same number.'],
+    tip:'🔑 Memory trick: Den is at the BOTTOM of the house → denominator = bottom!'},
+  percent:{icon:'%',title:'This is a Percentages question',color:'#f59e0b',bg:'#fffbeb',
+    steps:['Percent means "out of 100".','Find 10%: divide by 10. Find 1%: divide by 100.','Find 5%: halve the 10% value. Find 25%: halve it twice.','Build the percentage you need from 10%, 5% and 1%.','Check: does your answer look sensible compared to the original?'],
+    tip:'🔑 Shortcut: 50% = ÷2. 25% = ÷4. 10% = ÷10.'},
+  mean:{icon:'📊',title:'This is a Mean (Average) question',color:'#10b981',bg:'#f0fdf4',
+    steps:['Add ALL the numbers in the list together.','Count how many numbers there are.','Divide the total by the count.','That is your mean!','Check: mean × count = total.'],
+    tip:'🔑 Mean = Total ÷ Count. Add them all up, then share equally.'},
+  perimeter:{icon:'📐',title:'This is a Perimeter question',color:'#4f7cff',bg:'#eef1ff',
+    steps:['Perimeter = total distance around the OUTSIDE of a shape.','Add up ALL the side lengths.','Rectangle: Perimeter = 2 × (length + width).','Square: Perimeter = 4 × side length.','Make sure all measurements are in the same units before adding.'],
+    tip:'🔑 Think: walk around the edge — that distance is the perimeter!'},
+  area:{icon:'🟦',title:'This is an Area question',color:'#8b5cf6',bg:'#f5f3ff',
+    steps:['Area = the flat space INSIDE a shape.','Rectangle/Square: Area = length × width.','Triangle: Area = ½ × base × height.','Make sure both measurements are in the same units.','Answer is always in SQUARE units: cm², m².'],
+    tip:'🔑 Area = length × width for rectangles. Units are SQUARED (cm², m²).'},
+  round:{icon:'🎯',title:'This is a Rounding question',color:'#f59e0b',bg:'#fffbeb',
+    steps:['Find the digit in the place you are rounding to (tens, hundreds, etc).','Look at the digit IMMEDIATELY to its right.','If it is 5, 6, 7, 8 or 9 → round UP (add 1 to your digit).','If it is 0, 1, 2, 3 or 4 → round DOWN (keep the digit the same).','Replace ALL digits to the RIGHT with zeros.'],
+    tip:'🔑 Rhyme: "5 or more, raise the score. 4 or less, let it rest."'},
+};
+
+function detectMathsOps(q){
+  const t=q.toLowerCase(),ops=[];
+  if(/subtract|minus|take away|difference|less than|fewer|how much more|how much less|−/.test(t)||/\d\s*[-−]\s*\d/.test(t))ops.push('subtract');
+  if(/\badd\b|plus|total|sum|altogether|combined|how many in all|\+/.test(t))ops.push('add');
+  if(/multipl|times|product|×|\blots of\b|groups of|\bper\b|\beach\b|double|triple/.test(t))ops.push('multiply');
+  if(/divid|share|split|÷|how many groups|quotient|\bhalf of\b|\bquarter of\b/.test(t))ops.push('divide');
+  if(/fraction|numerator|denominator|equivalent|simplify|mixed number|improper/.test(t))ops.push('fraction');
+  if(/percent|%/.test(t))ops.push('percent');
+  if(/mean|average/.test(t))ops.push('mean');
+  if(/perimeter/.test(t))ops.push('perimeter');
+  if(/\barea\b/.test(t))ops.push('area');
+  if(/round|nearest/.test(t))ops.push('round');
+  return ops;
+}
+function detectGrammarTopics(q){
+  const t=q.toLowerCase(),topics=[];
+  if(/punctuat|comma|full stop|apostrophe|inverted comma|speech mark|exclamation|question mark|colon|semi.?colon|bracket|dash|hyphen|ellipsis/.test(t))topics.push('punctuation');
+  if(/noun|verb|adjective|adverb|pronoun|preposition|conjunction|determiner|word class|word type|part of speech/.test(t))topics.push('wordclass');
+  return topics;
+}
+
+/* ─── STORAGE ─── */
+const store={
+  get:(k,d=null)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+};
+
+/* ─── STYLES ─── */
+const S={
+  card:(e={})=>({background:'#fff',borderRadius:16,boxShadow:'0 4px 24px rgba(79,124,255,0.10)',padding:'1.25rem',...e}),
+  heading:(sz=1.2,c='#1e293b')=>({fontFamily:"'Baloo 2',cursive",fontSize:sz+'rem',color:c,lineHeight:1.2}),
+  btn:(bg,c='#fff',e={})=>({display:'inline-flex',alignItems:'center',justifyContent:'center',gap:6,padding:'0.65rem 1.2rem',borderRadius:12,border:'none',background:bg,color:c,fontFamily:"'Nunito',sans-serif",fontSize:'0.9rem',fontWeight:700,cursor:'pointer',transition:'all 0.18s',...e}),
+  inp:(e={})=>({width:'100%',padding:'0.65rem 0.9rem',border:'2px solid #e2e8f0',borderRadius:10,fontFamily:"'Nunito',sans-serif",fontSize:'0.95rem',outline:'none',background:'#fff',color:'#1e293b',transition:'border-color 0.2s',...e}),
+};
+
+/* ─── API ─── */
+async function callClaude(prompt,maxTokens=1500){
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:maxTokens,messages:[{role:'user',content:prompt}]})});
+  const data=await res.json();
+  return (data.content||[]).map(c=>c.text||'').join('');
+}
+function parseJSON(txt){return JSON.parse(txt.replace(/```json|```/g,'').trim())}
+
+/* ─── SPEECH — works reliably without needing specific voices ─── */
+function speak(text){
+  try{
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='en-GB';
+    u.rate=0.85;
+    u.pitch=1.0;
+    u.volume=1.0;
+    window.speechSynthesis.speak(u);
+  }catch(e){console.warn('Speech failed',e)}
+}
+
+/* ─── FALLBACK QUESTIONS ─── */
+function fallbackQs(subj,isGrammarTest=false){
+  if(isGrammarTest){
+    return [
+      {q:'Read the sentence. Which word is an adverb?\n\n"The excited children ran quickly to the park."',type:'multi',marks:1,answer:'quickly',options:['excited','children','ran','quickly']},
+      {q:'Which sentence uses a comma correctly?',type:'multi',marks:1,answer:'After the storm, the sun came out.',options:['After the storm the sun, came out.','After the storm, the sun came out.','After, the storm the sun came out.','After the storm the sun came, out.']},
+      {q:'Add the apostrophe in the correct place:\n\nThe dogs collar was red.',type:'short',marks:1,answer:"The dog's collar was red."},
+      {q:'Which word is a conjunction in this sentence?\n\n"I wanted to go outside but it was raining."',type:'multi',marks:1,answer:'but',options:['wanted','outside','but','raining']},
+      {q:'Rewrite this sentence in the past tense:\n\n"The children are playing football in the park."',type:'long',marks:1,answer:'The children were playing football in the park.'},
+      {q:'Which sentence uses a colon correctly?',type:'multi',marks:1,answer:'You will need: a pen, paper and a ruler.',options:['You will: need a pen, paper and a ruler.','You will need a pen: paper and a ruler.','You will need: a pen, paper and a ruler.','You: will need a pen, paper and a ruler.']},
+      {q:'Underline the relative clause in this sentence:\n\n"The book, which I borrowed from the library, was very interesting."',type:'short',marks:1,answer:'which I borrowed from the library'},
+      {q:'What type of sentence is this?\n\n"What a beautiful day it is!"',type:'multi',marks:1,answer:'Exclamatory',options:['Statement','Question','Command','Exclamatory']},
+      {q:'Circle the word that is a preposition:\n\n"She hid the letter under the mat."',type:'multi',marks:1,answer:'under',options:['hid','letter','under','mat']},
+      {q:'Add inverted commas in the correct places:\n\n"Can we go to the park? asked Mia."',type:'short',marks:1,answer:'"Can we go to the park?" asked Mia.'},
+    ];
+  }
+  const b={
+    Maths:[
+      {q:'A baker makes 144 rolls packed into bags of 8. How many bags does she need?',type:'short',marks:1,answer:'18'},
+      {q:'What is 35% of 260?',type:'short',marks:1,answer:'91'},
+      {q:'A rectangle has a perimeter of 36cm. Its length is 11cm. What is its width?',type:'short',marks:2,answer:'7cm'},
+      {q:'Write these in order, smallest first: ¾  ⅔  ⅚  ½',type:'short',marks:2,answer:'½, ⅔, ¾, ⅚'},
+      {q:'The mean of five numbers is 14. Four of them are 12, 16, 10 and 18. What is the fifth?',type:'short',marks:2,answer:'14'},
+      {q:'Calculate: 4.7 × 100',type:'short',marks:1,answer:'470'},
+      {q:'A train travels 240km in 3 hours. What is its speed in km/h?',type:'short',marks:2,answer:'80'},
+      {q:'What is ⅔ of 180?',type:'short',marks:1,answer:'120'}
+    ],
+    Arithmetic:[
+      {q:'3456 − 2345 =',type:'short',marks:1,answer:'1111'},
+      {q:'345 + 678 =',type:'short',marks:1,answer:'1023'},
+      {q:'56 × 8 =',type:'short',marks:1,answer:'448'},
+      {q:'504 ÷ 6 =',type:'short',marks:1,answer:'84'},
+      {q:'25% of 360 =',type:'short',marks:1,answer:'90'},
+      {q:'3.6 × 7 =',type:'short',marks:1,answer:'25.2'},
+      {q:'2³ + 4² =',type:'short',marks:1,answer:'24'},
+      {q:'¾ + ⅝ =',type:'short',marks:1,answer:'1⅜'}
+    ],
+    SPaG:[
+      {q:'Circle the adverb: The excited children ran quickly to the park.',type:'short',marks:1,answer:'quickly'},
+      {q:'Add the missing commas: For breakfast she had toast eggs and orange juice.',type:'short',marks:1,answer:'toast, eggs, and orange juice'},
+      {q:'Write the plural of "child".',type:'short',marks:1,answer:'children'},
+      {q:'What type of word is "because"?',type:'short',marks:1,answer:'conjunction'},
+      {q:'Rewrite in past tense: "The children are playing in the garden."',type:'long',marks:1,answer:'The children were playing in the garden.'},
+      {q:'Add an apostrophe correctly: "The dogs bone was buried."',type:'short',marks:1,answer:"The dog's bone was buried."}
+    ],
+    Reading:[
+      {q:'Every year the Arctic tern makes one of nature\'s most extraordinary journeys. These small seabirds travel from the Arctic to Antarctica and back — roughly 70,000 kilometres.\n\nArctic terns navigate using the sun, Earth\'s magnetic field and even the smell of the sea. They ride air currents to save energy.',type:'passage',marks:0,answer:''},
+      {q:'How far does an Arctic tern travel in one round trip?',type:'short',marks:1,answer:'roughly 70,000 kilometres'},
+      {q:'Give two methods Arctic terns use to navigate.',type:'long',marks:2,answer:"sun's position and Earth's magnetic field"},
+      {q:'What does "extraordinary" mean in paragraph 1?',type:'short',marks:1,answer:'remarkable / amazing'},
+      {q:'Why do Arctic terns ride air currents?',type:'short',marks:1,answer:'to save energy'}
+    ]
+  };
+  return b[subj]||b.SPaG;
+}
+
+/* ══ PUNCTUATION PANEL ══ */
+function PunctuationPanel(){
+  return(
+    <div>
+      <div style={{background:'#f5f3ff',borderLeft:'4px solid #8b5cf6',borderRadius:10,padding:'10px 14px',marginBottom:14,fontSize:'.88rem',color:'#5b21b6',fontWeight:700}}>
+        📌 All punctuation marks — name, use, and an example!
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+        {PUNCT.map((p,i)=>(
+          <div key={i} style={{background:'#f5f3ff',borderRadius:12,padding:'10px 12px',border:'1.5px solid #ddd6fe'}}>
+            <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}>
+              <div style={{fontFamily:'monospace',fontSize:'1.4rem',fontWeight:800,color:'#7c3aed',minWidth:36,textAlign:'center',background:'#fff',borderRadius:8,padding:'2px 4px',border:'1.5px solid #c4b5fd'}}>{p.sym}</div>
+              <div style={{fontWeight:800,fontSize:'.8rem',color:'#4c1d95'}}>{p.name}</div>
+            </div>
+            <div style={{fontSize:'.74rem',color:'#6d28d9',marginBottom:3,lineHeight:1.4}}>{p.use}</div>
+            <div style={{fontSize:'.71rem',color:'#7c3aed',fontStyle:'italic',background:'#ede9fe',borderRadius:6,padding:'3px 6px'}}>{p.ex}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ══ WORD CLASS PANEL ══ */
+function WordClassPanel(){
+  return(
+    <div>
+      <div style={{background:'#f5f3ff',borderLeft:'4px solid #8b5cf6',borderRadius:10,padding:'10px 14px',marginBottom:14,fontSize:'.88rem',color:'#5b21b6',fontWeight:700}}>
+        📚 Word Classes — what each one does and examples!
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+        {WORD_CLASSES.map((wc,i)=>(
+          <div key={i} style={{background:wc.bg,borderRadius:12,padding:'10px 12px',border:`1.5px solid ${wc.color}44`}}>
+            <div style={{fontWeight:800,fontSize:'.84rem',color:wc.color,marginBottom:3}}>{wc.name}</div>
+            <div style={{fontSize:'.75rem',color:'#1e293b',marginBottom:4,lineHeight:1.4}}>{wc.desc}</div>
+            <div style={{fontSize:'.71rem',fontStyle:'italic',color:wc.color,background:'#fff',borderRadius:6,padding:'2px 7px',display:'inline-block'}}>{wc.ex}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ══ MATHS OP PANEL ══ */
+function MathsOpPanel({ops}){
+  const [active,setActive]=useState(ops[0]||null);
+  const g=active?MATHS_OPS[active]:null;
+  return(
+    <div>
+      {ops.length>1&&(
+        <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:14}}>
+          {ops.map(op=>{const g2=MATHS_OPS[op];return g2?(
+            <button key={op} onClick={()=>setActive(op)} style={{padding:'4px 12px',borderRadius:8,border:`2px solid ${active===op?g2.color:'#e2e8f0'}`,background:active===op?g2.bg:'#f4f7ff',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.8rem',cursor:'pointer',color:active===op?g2.color:'#64748b'}}>
+              {g2.icon} {op.charAt(0).toUpperCase()+op.slice(1)}
+            </button>
+          ):null})}
+        </div>
+      )}
+      {g&&(
+        <div style={{background:g.bg,borderRadius:14,padding:'1rem',border:`2px solid ${g.color}33`}}>
+          <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:12}}>
+            <div style={{width:40,height:40,borderRadius:12,background:g.color,display:'flex',alignItems:'center',justifyContent:'center',fontSize:'1.3rem',color:'#fff',flexShrink:0}}>{g.icon}</div>
+            <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'.95rem',color:g.color,fontWeight:700}}>{g.title}</div>
+          </div>
+          {g.steps.map((s,i)=>(
+            <div key={i} style={{display:'flex',gap:10,marginBottom:7,alignItems:'flex-start'}}>
+              <div style={{width:22,height:22,borderRadius:'50%',background:g.color,color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,fontSize:'.74rem',flexShrink:0,marginTop:1}}>{i+1}</div>
+              <div style={{fontSize:'.87rem',lineHeight:1.55,color:'#1e293b'}}>{s}</div>
+            </div>
+          ))}
+          <div style={{background:'#fff',borderRadius:10,padding:'8px 12px',border:`1.5px solid ${g.color}44`,fontSize:'.81rem',color:g.color,fontWeight:600,marginTop:8,lineHeight:1.5}}>{g.tip}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══ SMART HELP CONTENT ══ */
+function SmartHelpContent({q,qNum,subject,helpSteps,helpLoading}){
+  const [tab,setTab]=useState('howto');
+  const isMaths=subject==='Maths'||subject==='Arithmetic';
+  const isGrammar=subject==='SPaG';
+  const mathOps=isMaths?detectMathsOps(q.q):[];
+  const gramTopics=isGrammar?detectGrammarTopics(q.q):[];
+
+  return(
+    <div>
+      <div style={{background:'#eef1ff',borderLeft:'4px solid #4f7cff',borderRadius:10,padding:'10px 14px',marginBottom:12,fontSize:'.87rem',color:'#2a4fd6',fontWeight:600,lineHeight:1.5}}>
+        ❓ Q{qNum}: {q.q.replace(/\n/g,' ')}
+      </div>
+      <div style={{display:'flex',gap:6,marginBottom:14,borderBottom:'2px solid #e2e8f0',paddingBottom:8}}>
+        {[{id:'howto',label:'💡 How to do it'},{id:'hints',label:'🔢 Step hints'}].map(t=>(
+          <button key={t.id} onClick={()=>setTab(t.id)} style={{padding:'6px 14px',borderRadius:'8px 8px 0 0',border:'none',background:tab===t.id?'#8b5cf6':'transparent',color:tab===t.id?'#fff':'#64748b',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.82rem',cursor:'pointer'}}>{t.label}</button>
+        ))}
+      </div>
+
+      {tab==='howto'&&(
+        <div>
+          {isMaths&&mathOps.length>0&&<MathsOpPanel ops={mathOps}/>}
+          {isMaths&&mathOps.length===0&&(
+            <div style={{background:'#fffbeb',borderRadius:12,padding:'1rem',border:'2px solid #fde68a'}}>
+              <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'.95rem',color:'#92400e',marginBottom:8}}>🧠 General Maths Strategy</div>
+              {['Read the question carefully — underline the key numbers and words.','Decide what the question is asking you to find.','Choose your method: add, subtract, multiply or divide.','Show your working out step by step.','Check: does your answer make sense?'].map((s,i)=>(
+                <div key={i} style={{display:'flex',gap:10,marginBottom:6,alignItems:'flex-start'}}>
+                  <div style={{width:22,height:22,borderRadius:'50%',background:'#f59e0b',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,fontSize:'.74rem',flexShrink:0}}>{i+1}</div>
+                  <div style={{fontSize:'.87rem',color:'#1e293b'}}>{s}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {isGrammar&&gramTopics.includes('punctuation')&&<PunctuationPanel/>}
+          {isGrammar&&gramTopics.includes('wordclass')&&!gramTopics.includes('punctuation')&&<WordClassPanel/>}
+          {isGrammar&&gramTopics.length===0&&(
+            <div style={{background:'#f5f3ff',borderRadius:12,padding:'1rem',border:'2px solid #ddd6fe'}}>
+              <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'.95rem',color:'#5b21b6',marginBottom:8}}>✏️ Grammar Strategy</div>
+              {['Read the whole sentence first — understand the meaning.','Look for clues: is it about a word type, punctuation, or sentence structure?','Think about what is missing or wrong.','Say the corrected sentence aloud — does it sound right?','Check your spelling and punctuation in your answer.'].map((s,i)=>(
+                <div key={i} style={{display:'flex',gap:10,marginBottom:6,alignItems:'flex-start'}}>
+                  <div style={{width:22,height:22,borderRadius:'50%',background:'#8b5cf6',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,fontSize:'.74rem',flexShrink:0}}>{i+1}</div>
+                  <div style={{fontSize:'.87rem',color:'#1e293b'}}>{s}</div>
+                </div>
+              ))}
+              <div style={{display:'flex',gap:8,marginTop:12,flexWrap:'wrap'}}>
+                <button onClick={()=>document.dispatchEvent(new CustomEvent('grammarTab',{detail:'punct'}))} style={{padding:'5px 12px',borderRadius:8,border:'1.5px solid #ddd6fe',background:'#fff',color:'#8b5cf6',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.78rem',cursor:'pointer'}}>See punctuation guide →</button>
+                <button onClick={()=>document.dispatchEvent(new CustomEvent('grammarTab',{detail:'wordclass'}))} style={{padding:'5px 12px',borderRadius:8,border:'1.5px solid #ddd6fe',background:'#fff',color:'#8b5cf6',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.78rem',cursor:'pointer'}}>See word class guide →</button>
+              </div>
+            </div>
+          )}
+          {subject==='Reading'&&(
+            <div style={{background:'#fffbeb',borderRadius:12,padding:'1rem',border:'2px solid #fde68a'}}>
+              <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'.95rem',color:'#92400e',marginBottom:8}}>📖 Reading Strategy</div>
+              {[q.marks>=2?'This is worth 2 marks — give at least 2 separate points.':'This is worth 1 mark — give one clear direct answer.','Go back to the text and find the relevant section.','Retrieval: find and copy the key words from the text.','Inference: use clues in the text to explain your thinking.','Vocabulary: re-read the sentence — what does the word mean in context?'].map((s,i)=>(
+                <div key={i} style={{display:'flex',gap:10,marginBottom:6,alignItems:'flex-start'}}>
+                  <div style={{width:22,height:22,borderRadius:'50%',background:'#f59e0b',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,fontSize:'.74rem',flexShrink:0}}>{i+1}</div>
+                  <div style={{fontSize:'.87rem',color:'#1e293b'}}>{s}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab==='hints'&&(
+        <div>
+          {helpLoading&&<div style={{display:'flex',alignItems:'center',gap:10,color:'#64748b',fontSize:'.88rem',padding:8}}><div style={{width:20,height:20,border:'3px solid #f5f3ff',borderTopColor:'#8b5cf6',borderRadius:'50%'}} className="spin"/>Getting your hints...</div>}
+          {!helpLoading&&helpSteps.map((s,i)=>(
+            <div key={i} style={{background:'#f5f3ff',borderLeft:'4px solid #8b5cf6',borderRadius:10,padding:'12px 14px',marginBottom:10}} className="step-anim">
+              <div style={{fontSize:'.7rem',fontWeight:800,color:'#8b5cf6',textTransform:'uppercase',letterSpacing:'.8px',marginBottom:4}}>Step {i+1}</div>
+              <div style={{fontSize:'.9rem',lineHeight:1.55,color:'#1e293b'}}>{s}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══ GRAMMAR QUICK PANEL (for browsing in help) ══ */
+function GrammarQuickPanel(){
+  const [view,setView]=useState('choose');
+  return(
+    <div>
+      {view==='choose'&&(
+        <div>
+          <div style={{marginBottom:10,fontSize:'.85rem',color:'#64748b',fontWeight:600}}>Browse our reference guides:</div>
+          <div style={{display:'flex',gap:10}}>
+            <button onClick={()=>setView('punct')} style={{flex:1,padding:'12px',borderRadius:12,border:'2px solid #ddd6fe',background:'#f5f3ff',color:'#8b5cf6',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.88rem',cursor:'pointer'}}>📌 Punctuation marks</button>
+            <button onClick={()=>setView('wordclass')} style={{flex:1,padding:'12px',borderRadius:12,border:'2px solid #ddd6fe',background:'#f5f3ff',color:'#8b5cf6',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.88rem',cursor:'pointer'}}>📚 Word classes</button>
+          </div>
+        </div>
+      )}
+      {view==='punct'&&<><button onClick={()=>setView('choose')} style={{marginBottom:12,padding:'4px 12px',borderRadius:8,border:'1.5px solid #e2e8f0',background:'#f4f7ff',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.78rem',cursor:'pointer',color:'#64748b'}}>← Back</button><PunctuationPanel/></>}
+      {view==='wordclass'&&<><button onClick={()=>setView('choose')} style={{marginBottom:12,padding:'4px 12px',borderRadius:8,border:'1.5px solid #e2e8f0',background:'#f4f7ff',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.78rem',cursor:'pointer',color:'#64748b'}}>← Back</button><WordClassPanel/></>}
+    </div>
+  );
+}
+
+/* ══ LOGIN ══ */
+function LoginScreen({onLogin}){
+  const [mode,setMode]=useState('signup');
+  const [name,setName]=useState('');
+  const [user,setUser]=useState('');
+  const [pass,setPass]=useState('');
+  const [avatar,setAvatar]=useState('🦁');
+  const [err,setErr]=useState('');
+  const avatars=['🦁','🐼','🦊','🐸','🦋','🐧','🦄','🦖','🐢','🐬'];
+
+  function submit(){
+    setErr('');
+    if(!user||!pass){setErr('Please enter username and password.');return}
+    const users=store.get('ks2_users',{});
+    if(mode==='signup'){
+      if(!name){setErr('Please enter your name!');return}
+      if(users[user]){setErr('Username taken! Try another.');return}
+      users[user]={name,avatar,password:pass,done:[]};store.set('ks2_users',users);onLogin({u:user,name,avatar});
+    }else{
+      const rec=users[user];if(!rec||rec.password!==pass){setErr('Wrong username or password!');return}
+      onLogin({u:user,name:rec.name,avatar:rec.avatar});
+    }
+  }
+
+  return(
+    <div style={{minHeight:'100vh',background:'linear-gradient(160deg,#1d4ed8 0%,#4f7cff 50%,#06b6d4 100%)',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:'1.5rem'}}>
+      <div style={{textAlign:'center',marginBottom:'1.5rem'}}>
+        <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'3rem',color:'#fff',letterSpacing:3,textShadow:'0 4px 16px rgba(0,0,0,0.2)'}}>KS2 SATs</div>
+        <div style={{color:'rgba(255,255,255,0.85)',fontSize:'1rem',fontWeight:600,marginTop:4}}>Practice & Prepare ✏️</div>
+      </div>
+      <div style={{...S.card(),width:'100%',maxWidth:390,boxShadow:'0 24px 64px rgba(0,0,0,0.2)'}}>
+        <div style={{...S.heading(1.4,'#2a4fd6'),textAlign:'center',marginBottom:'1.25rem'}}>{mode==='signup'?'Create Your Account':'Welcome Back!'}</div>
+        {mode==='signup'&&<>
+          <div style={{marginBottom:'.9rem'}}><label style={{display:'block',fontSize:'.75rem',fontWeight:700,color:'#64748b',textTransform:'uppercase',letterSpacing:'.8px',marginBottom:'.3rem'}}>Your Name</label><input style={S.inp()} placeholder="e.g. Lily Smith" value={name} onChange={e=>setName(e.target.value)} onFocus={e=>e.target.style.borderColor='#4f7cff'} onBlur={e=>e.target.style.borderColor='#e2e8f0'}/></div>
+          <div style={{marginBottom:'.9rem'}}><label style={{display:'block',fontSize:'.75rem',fontWeight:700,color:'#64748b',textTransform:'uppercase',letterSpacing:'.8px',marginBottom:'.3rem'}}>Choose your avatar</label>
+            <div style={{display:'flex',flexWrap:'wrap',gap:8,justifyContent:'center',margin:'8px 0'}}>{avatars.map(a=>(<div key={a} onClick={()=>setAvatar(a)} style={{width:48,height:48,borderRadius:'50%',border:`3px solid ${avatar===a?'#4f7cff':'transparent'}`,background:avatar===a?'#eef1ff':'#f4f7ff',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'1.6rem',cursor:'pointer',transition:'all .2s',transform:avatar===a?'scale(1.1)':'scale(1)'}}>{a}</div>))}</div>
+          </div>
+        </>}
+        {['Username','Password'].map((lbl,i)=>(<div key={lbl} style={{marginBottom:'.9rem'}}><label style={{display:'block',fontSize:'.75rem',fontWeight:700,color:'#64748b',textTransform:'uppercase',letterSpacing:'.8px',marginBottom:'.3rem'}}>{lbl}</label><input style={S.inp()} type={i===1?'password':'text'} placeholder={i===0?'e.g. lily2025':'••••••••'} value={i===0?user:pass} onChange={e=>i===0?setUser(e.target.value):setPass(e.target.value)} onFocus={e=>e.target.style.borderColor='#4f7cff'} onBlur={e=>e.target.style.borderColor='#e2e8f0'} onKeyDown={e=>e.key==='Enter'&&submit()}/></div>))}
+        {err&&<div style={{background:'#fef2f2',color:'#ef4444',borderRadius:10,padding:'8px 12px',fontSize:'.85rem',marginBottom:'.75rem',fontWeight:600}}>{err}</div>}
+        <button style={S.btn('#4f7cff','#fff',{width:'100%',padding:'0.8rem'})} onClick={submit}>{mode==='signup'?'🚀 Sign Up & Start!':'🔑 Sign In'}</button>
+        <div style={{textAlign:'center',marginTop:'.9rem',fontSize:'.85rem',color:'#64748b'}}>{mode==='signup'?'Already have an account? ':"Don't have an account? "}<span style={{color:'#4f7cff',fontWeight:700,cursor:'pointer'}} onClick={()=>{setMode(m=>m==='signup'?'login':'signup');setErr('')}}>{mode==='signup'?'Sign in':'Sign up'}</span></div>
+      </div>
+    </div>
+  );
+}
+
+/* ══ HOME ══ */
+function HomeScreen({user,onSubject,onLogout}){
+  const lb=store.get('ks2_lb',[]).filter(e=>e.ts>Date.now()-7*24*60*60*1000).sort((a,b)=>b.pct-a.pct).slice(0,5);
+  const ranks=[{bg:'#FFD700',color:'#7a5900'},{bg:'#C0C0C0',color:'#444'},{bg:'#CD7F32',color:'#fff'},{bg:'#e2e8f0',color:'#64748b'},{bg:'#e2e8f0',color:'#64748b'}];
+  return(
+    <div style={{minHeight:'100vh',background:'#f4f7ff',display:'flex',flexDirection:'column'}}>
+      <div style={{background:'#4f7cff',padding:'0.8rem 1.25rem',display:'flex',alignItems:'center',justifyContent:'space-between',boxShadow:'0 3px 16px rgba(79,124,255,0.3)'}}>
+        <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.4rem',color:'#fff',letterSpacing:1}}>KS2 SATs</div>
+        <div style={{display:'flex',alignItems:'center',gap:8}}>
+          <div style={{display:'flex',alignItems:'center',gap:6,background:'rgba(255,255,255,0.2)',borderRadius:50,padding:'4px 12px 4px 4px'}}>
+            <div style={{width:28,height:28,borderRadius:'50%',background:'rgba(255,255,255,0.9)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'1rem'}}>{user.avatar}</div>
+            <span style={{color:'#fff',fontWeight:700,fontSize:'.85rem'}}>{user.name}</span>
+          </div>
+          <button onClick={onLogout} style={{background:'rgba(255,255,255,0.15)',border:'none',borderRadius:8,color:'#fff',padding:'4px 10px',cursor:'pointer',fontSize:'.78rem',fontWeight:700}}>Sign out</button>
+        </div>
+      </div>
+      <div style={{padding:'1.25rem',flex:1,overflowY:'auto'}}>
+        <div style={{background:'linear-gradient(135deg,#4f7cff,#06b6d4)',borderRadius:20,padding:'1.25rem 1.5rem',color:'#fff',marginBottom:'1.5rem',position:'relative',overflow:'hidden'}}>
+          <div style={{position:'absolute',right:'1rem',top:'50%',transform:'translateY(-50%)',fontSize:'3.5rem',opacity:.25}}>🎓</div>
+          <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.5rem',color:'#fff'}}>Hello, {user.name.split(' ')[0]}! 👋</div>
+          <p style={{fontSize:'.88rem',opacity:.9,marginTop:4}}>Pick a subject and year to start practising</p>
+        </div>
+        <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.1rem',marginBottom:12}}>📚 Choose a Subject</div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:'1.5rem'}}>
+          {SUBJECTS.map(s=>(
+            <div key={s.id} onClick={()=>onSubject(s)} style={{...S.card({padding:'1.1rem',cursor:'pointer',transition:'all .2s',border:'2.5px solid transparent',position:'relative',overflow:'hidden'})}} onMouseEnter={e=>{e.currentTarget.style.transform='translateY(-3px)';e.currentTarget.style.borderColor=s.color}} onMouseLeave={e=>{e.currentTarget.style.transform='';e.currentTarget.style.borderColor='transparent'}}>
+              <div style={{position:'absolute',top:0,left:0,right:0,height:4,background:s.color,borderRadius:'16px 16px 0 0'}}/>
+              <div style={{fontSize:'2rem',marginBottom:6}}>{s.icon}</div>
+              <div style={{fontWeight:800,fontSize:'.9rem'}}>{s.label}</div>
+              <div style={{fontSize:'.75rem',color:'#64748b',marginTop:2}}>{s.sub}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.1rem',marginBottom:12}}>🏆 Weekly Leaderboard</div>
+        <div style={S.card()}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:12}}><span style={{fontWeight:800,fontSize:'.95rem'}}>Top Scorers</span><span style={{background:'#f59e0b',color:'#fff',fontSize:'.72rem',fontWeight:700,padding:'2px 10px',borderRadius:50}}>This Week</span></div>
+          {lb.length===0&&<div style={{textAlign:'center',color:'#64748b',padding:'1rem',fontSize:'.85rem'}}>No scores yet — be the first! 🌟</div>}
+          {lb.map((e,i)=>(<div key={i} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 0',borderBottom:i<lb.length-1?'1px solid #e2e8f0':'none'}}><div style={{width:26,height:26,borderRadius:'50%',background:ranks[i]?.bg||'#e2e8f0',color:ranks[i]?.color||'#64748b',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,fontSize:'.8rem',flexShrink:0}}>{i+1}</div><div style={{fontSize:'1.2rem'}}>{e.avatar}</div><div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:'.85rem',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{e.name}</div><div style={{fontSize:'.72rem',color:'#64748b'}}>{e.subj} · {e.paper}</div></div><div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.05rem',color:'#4f7cff'}}>{e.pct}%</div></div>))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ══ PAPERS ══ */
+function PapersScreen({user,subject,onBack,onPaper}){
+  const users=store.get('ks2_users',{});const done=(users[user.u]?.done)||[];const papers=PAPERS[subject.id]||['Paper 1'];
+  return(
+    <div style={{minHeight:'100vh',background:'#f4f7ff',display:'flex',flexDirection:'column'}}>
+      <div style={{background:'#fff',padding:'0.85rem 1.25rem',display:'flex',alignItems:'center',gap:12,borderBottom:'1px solid #e2e8f0'}}>
+        <button onClick={onBack} style={{width:34,height:34,borderRadius:'50%',border:'none',background:'#f4f7ff',cursor:'pointer',fontSize:'1.1rem',display:'flex',alignItems:'center',justifyContent:'center'}}>←</button>
+        <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.1rem',color:'#2a4fd6'}}>{subject.icon} {subject.label} Papers</div>
+      </div>
+      <div style={{padding:'1.25rem',flex:1,overflowY:'auto'}}>
+        {[...YEARS].reverse().map(yr=>(
+          <div key={yr} style={{marginBottom:'1.25rem'}}>
+            <div style={{fontSize:'.78rem',fontWeight:700,color:'#64748b',textTransform:'uppercase',letterSpacing:'.8px',marginBottom:8}}>📅 {yr}</div>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+              {papers.map(p=>{const key=`${subject.id}|${yr}|${p}`;const isDone=done.includes(key);return(
+                <button key={p} onClick={()=>onPaper(yr,p)} style={{background:isDone?'#f0fdf4':'#fff',border:`2px solid ${isDone?'#22c55e':'#e2e8f0'}`,borderRadius:10,padding:'8px 16px',cursor:'pointer',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.85rem',color:isDone?'#22c55e':'#1e293b',transition:'all .2s'}} onMouseEnter={e=>{if(!isDone){e.currentTarget.style.borderColor='#4f7cff';e.currentTarget.style.color='#4f7cff';e.currentTarget.style.background='#eef1ff'}}} onMouseLeave={e=>{if(!isDone){e.currentTarget.style.borderColor='#e2e8f0';e.currentTarget.style.color='#1e293b';e.currentTarget.style.background='#fff'}}}>
+                  {isDone?'✓ ':''}{p}
+                </button>
+              );})}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ══ EXAM ══ */
+function ExamScreen({user,subject,year,paper,onCancel,onDone}){
+  const [questions,setQuestions]=useState([]);
+  const [answers,setAnswers]=useState({});
+  const [loading,setLoading]=useState(true);
+  const [drawMode,setDrawMode]=useState(false);
+  const [tool,setTool]=useState('pen');
+  const [color,setColor]=useState('#1e293b');
+  const [size,setSize]=useState(3);
+  const [rulerOn,setRulerOn]=useState(false);
+  const [helpOpen,setHelpOpen]=useState(false);
+  const [helpQ,setHelpQ]=useState(null);
+  const [helpSteps,setHelpSteps]=useState([]);
+  const [helpLoading,setHelpLoading]=useState(false);
+  const [grammarTab,setGrammarTab]=useState('choose');
+  const [toast,setToast]=useState('');
+  const [marking,setMarking]=useState(false);
+  const [speakingIdx,setSpeakingIdx]=useState(null);
+  const canvasRef=useRef(null);
+  const drawing=useRef(false);
+  const last=useRef({x:0,y:0});
+
+  // Is this the grammar test paper (Paper 2)?
+  const isGrammarTest = subject.id==='SPaG' && paper.includes('Grammar Test');
+
+  // Listen for grammarTab events from help content buttons
+  useEffect(()=>{
+    const h=e=>{setGrammarTab(e.detail);};
+    document.addEventListener('grammarTab',h);
+    return()=>document.removeEventListener('grammarTab',h);
+  },[]);
+
+  useEffect(()=>{
+    let cancelled=false;
+    async function gen(){
+      setLoading(true);
+      try{
+        const prompt=buildPrompt(subject.id,year,paper,isGrammarTest);
+        const txt=await callClaude(prompt,1600);
+        if(!cancelled)setQuestions(parseJSON(txt).questions);
+      }catch(err){
+        if(!cancelled)setQuestions(fallbackQs(subject.id,isGrammarTest));
+      }
+      if(!cancelled){
+        setLoading(false);
+        const saved=store.get('ks2_saved',{});
+        const k=`${user.u}|${subject.id}|${year}|${paper}`;
+        if(saved[k]?.answers)setAnswers(saved[k].answers);
+      }
+    }
+    gen();return()=>cancelled=true;
+  },[]);
+
+  useEffect(()=>{
+    if(loading||!canvasRef.current)return;
+    const area=canvasRef.current.parentElement;
+    canvasRef.current.width=area.clientWidth;canvasRef.current.height=area.clientHeight;
+    const saved=store.get('ks2_saved',{});const k=`${user.u}|${subject.id}|${year}|${paper}`;
+    if(saved[k]?.canvas){const img=new Image();img.onload=()=>{const ctx=canvasRef.current?.getContext('2d');if(ctx)ctx.drawImage(img,0,0);};img.src=saved[k].canvas;}
+  },[loading,questions]);
+
+  function buildPrompt(subj,yr,ppr,isGT){
+    if(isGT)return `You are a UK KS2 SATs paper creator. Create a realistic ${yr} SPaG Paper 2 Grammar Test with 10 questions for Year 6 pupils (ages 10-11).
+Include a mix of: identifying word classes (noun/verb/adjective/adverb/conjunction/preposition/determiner), punctuation (adding commas/apostrophes/speech marks/colons), sentence types (statement/question/command/exclamatory), tenses, subordinate clauses, relative clauses, active/passive voice.
+For multiple choice questions set options as an array. For written answers, type is "short" or "long".
+Return ONLY JSON with no markdown: {"questions":[{"q":"question text","type":"short|multi|long","marks":1,"answer":"correct answer","options":null}]}
+Make questions age-appropriate and SATs-style.`;
+    const specs={Maths:`8 KS2 Year 6 Maths reasoning questions. Mix: word problems, fractions, ratio, geometry, statistics. Mark range 1-3.`,Arithmetic:`20 KS2 Year 6 Arithmetic questions. Pure calculations only. Each 1 mark.`,SPaG:`10 KS2 GPS Year 6 Grammar & Punctuation questions. Mix: word classes, punctuation, sentence types, tenses, clauses. Each 1 mark.`,Reading:`Short passage (3-4 paragraphs, Year 6) then 7 comprehension questions. Mix retrieval, inference, vocabulary. Mark range 1-2. First item type "passage" marks 0.`};
+    return`You are a UK KS2 SATs paper creator. Create a realistic ${yr} ${ppr} practice paper for ${subj}.\n${specs[subj]||specs.SPaG}\nReturn ONLY JSON: {"questions":[{"q":"text","type":"short|multi|long|passage","marks":1,"answer":"answer","options":null}]}\nFor multi-choice set options array. Age-appropriate for 10-11 year olds.`;
+  }
+
+  /* ── Canvas drawing ── */
+  function getPos(e,canvas){const r=canvas.getBoundingClientRect();const src=e.touches?e.touches[0]:e;return{x:src.clientX-r.left,y:src.clientY-r.top};}
+  function startDraw(e){if(!drawMode)return;drawing.current=true;last.current=getPos(e,canvasRef.current);}
+  function doDraw(e){
+    if(!drawing.current||!drawMode)return;if(e.preventDefault)e.preventDefault();
+    const p=getPos(e,canvasRef.current),ctx=canvasRef.current.getContext('2d');
+    ctx.beginPath();ctx.moveTo(last.current.x,last.current.y);ctx.lineTo(p.x,p.y);
+    if(tool==='rubber'){ctx.globalCompositeOperation='destination-out';ctx.lineWidth=size*5;ctx.strokeStyle='rgba(0,0,0,1)'}
+    else if(tool==='pencil'){ctx.globalCompositeOperation='source-over';ctx.globalAlpha=0.45;ctx.lineWidth=size;ctx.strokeStyle=color}
+    else{ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.lineWidth=size;ctx.strokeStyle=color}
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';last.current=p;
+  }
+  function stopDraw(){drawing.current=false;}
+
+  /* ── Read question aloud ── */
+  function readQuestionAloud(q,idx){
+    setSpeakingIdx(idx);
+    // Strip markdown-like formatting from the question text
+    const clean=q.replace(/\n/g,' ').replace(/[*_`]/g,'');
+    speak(clean);
+    setTimeout(()=>setSpeakingIdx(null),4000);
+  }
+
+  function saveWork(){
+    const saved=store.get('ks2_saved',{});const k=`${user.u}|${subject.id}|${year}|${paper}`;
+    saved[k]={answers:{...answers},canvas:canvasRef.current?.toDataURL('image/png')||'',savedAt:Date.now()};
+    store.set('ks2_saved',saved);setToast('💾 Work saved!');setTimeout(()=>setToast(''),2500);
+  }
+
+  async function openHelpForQ(q,qNum){
+    setHelpQ({q,qNum});setHelpOpen(true);setHelpSteps([]);setHelpLoading(true);
+    try{
+      const txt=await callClaude(`You are a kind KS2 SATs tutor for a 10-11 year old UK pupil.\nQuestion: "${q.q}" (${q.marks} mark${q.marks>1?'s':''}).\nGive exactly 4 step-by-step hints guiding the child toward the answer WITHOUT giving it away. Short, simple, encouraging.\nReturn ONLY JSON: {"steps":["Step 1","Step 2","Step 3","Step 4"]}`,400);
+      setHelpSteps(parseJSON(txt).steps||[]);
+    }catch{setHelpSteps(['Read the question carefully — underline the key words.','Think about what skill or method this question needs.','Try working through it step by step.','Check your answer — does it make sense?']);}
+    setHelpLoading(false);
+  }
+
+  async function submit(){
+    setMarking(true);
+    const pairs=questions.filter(q=>q.type!=='passage').map((q,i)=>({q:q.q.substring(0,200),correct:q.answer,student:answers[i]||'',marks:q.marks}));
+    const total=pairs.reduce((s,p)=>s+p.marks,0);let scored=0;
+    try{
+      const txt=await callClaude(`You are a fair UK KS2 SATs marker. Award marks if correct or close enough (ignore capitalisation, minor spelling, accept equivalents and synonyms).\n${pairs.map((p,i)=>`Q${i+1} (${p.marks}mk): ${p.q}\nCorrect: ${p.correct}\nStudent: ${p.student||'[blank]'}`).join('\n\n')}\nReply ONLY: {"scored":<int>,"total":<int>,"percent":<int>}`,150);
+      const r=parseJSON(txt);onDone(r.scored,r.total,r.percent,subject,year,paper);
+    }catch{
+      pairs.forEach(p=>{const sa=(p.student||'').toLowerCase().trim(),ca=(p.correct||'').toLowerCase().trim();if(sa&&(sa===ca||sa.includes(ca)||ca.includes(sa)))scored+=p.marks});
+      onDone(scored,total,total>0?Math.round(scored/total*100):0,subject,year,paper);
+    }
+  }
+
+  const nonPassageQs=questions.filter(q=>q.type!=='passage');
+  const totalMarks=questions.reduce((s,q)=>s+(q.marks||0),0);
+  const COLORS=['#1e293b','#ef4444','#3b82f6','#22c55e','#f59e0b','#8b5cf6'];
+
+  if(loading)return(<div style={{minHeight:'100vh',background:'#f4f7ff',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',textAlign:'center',padding:'2rem'}}><div style={{width:56,height:56,border:'5px solid #eef1ff',borderTopColor:'#4f7cff',borderRadius:'50%'}} className="spin"/><div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.4rem',color:'#2a4fd6',marginTop:'1.25rem',marginBottom:4}}>Generating your SATs paper...</div><p style={{color:'#64748b',fontSize:'.88rem'}}>The AI is writing your questions ✨</p></div>);
+  if(marking)return(<div style={{minHeight:'100vh',background:'#f4f7ff',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',textAlign:'center',padding:'2rem'}}><div style={{width:56,height:56,border:'5px solid #f0fdf4',borderTopColor:'#22c55e',borderRadius:'50%'}} className="spin"/><div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.4rem',color:'#16a34a',marginTop:'1.25rem',marginBottom:4}}>Marking your paper...</div><p style={{color:'#64748b',fontSize:'.88rem'}}>Checking your answers carefully 🔍</p></div>);
+
+  return(
+    <div style={{minHeight:'100vh',background:'#f8fafc',display:'flex',flexDirection:'column'}}>
+      {/* Top bar */}
+      <div style={{background:'#fff',padding:'0.65rem 1rem',display:'flex',alignItems:'center',justifyContent:'space-between',borderBottom:'2px solid #e2e8f0',gap:8,flexShrink:0}}>
+        <button onClick={()=>{if(window.confirm('Cancel and lose your progress?'))onCancel()}} style={S.btn('#fef2f2','#ef4444',{padding:'6px 14px',fontSize:'.8rem',borderRadius:10})}>✕ Cancel</button>
+        <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'.9rem',color:'#2a4fd6',textAlign:'center',flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{subject.icon} {subject.label} · {year} {paper}</div>
+        <button onClick={submit} style={S.btn('#f0fdf4','#22c55e',{padding:'6px 14px',fontSize:'.8rem',borderRadius:10})}>✓ Done</button>
+      </div>
+
+      {/* Toolbar */}
+      <div style={{background:'#fff',padding:'6px 12px',display:'flex',alignItems:'center',gap:6,borderBottom:'1px solid #e2e8f0',flexShrink:0,flexWrap:'wrap'}}>
+        <span style={{fontSize:'.72rem',fontWeight:700,color:drawMode?'#4f7cff':'#64748b',background:drawMode?'#eef1ff':'#f4f7ff',border:`1px solid ${drawMode?'#4f7cff':'#e2e8f0'}`,borderRadius:6,padding:'3px 8px'}}>{drawMode?'🖊️ Draw':'✍️ Type'}</span>
+        <button onClick={()=>setDrawMode(d=>!d)} style={S.btn(drawMode?'#4f7cff':'#f4f7ff',drawMode?'#fff':'#64748b',{padding:'5px 10px',fontSize:'.8rem',borderRadius:8,border:`1px solid ${drawMode?'#4f7cff':'#e2e8f0'}`})}>{drawMode?'Switch to Typing':'Switch to Drawing'}</button>
+        <div style={{width:1,height:24,background:'#e2e8f0',flexShrink:0}}/>
+        {[['pen','🖊️'],['pencil','✏️'],['rubber','🧹']].map(([t,ico])=>(<button key={t} onClick={()=>setTool(t)} style={{width:34,height:34,borderRadius:8,border:`2px solid ${tool===t?'#4f7cff':'#e2e8f0'}`,background:tool===t?'#eef1ff':'#f4f7ff',cursor:'pointer',fontSize:'.9rem',display:'flex',alignItems:'center',justifyContent:'center'}}>{ico}</button>))}
+        <button onClick={()=>setRulerOn(r=>!r)} style={{width:34,height:34,borderRadius:8,border:`2px solid ${rulerOn?'#4f7cff':'#e2e8f0'}`,background:rulerOn?'#eef1ff':'#f4f7ff',cursor:'pointer',fontSize:'.9rem',display:'flex',alignItems:'center',justifyContent:'center'}}>📏</button>
+        <div style={{width:1,height:24,background:'#e2e8f0',flexShrink:0}}/>
+        {COLORS.map(c=>(<div key={c} onClick={()=>{setColor(c);if(tool==='rubber')setTool('pen');}} style={{width:22,height:22,borderRadius:'50%',background:c,border:`3px solid ${color===c?'#1e293b':'transparent'}`,cursor:'pointer',transition:'all .15s',transform:color===c?'scale(1.2)':'scale(1)',flexShrink:0}}/>))}
+        <div style={{width:1,height:24,background:'#e2e8f0',flexShrink:0}}/>
+        <input type="range" min={1} max={18} value={size} onChange={e=>setSize(+e.target.value)} style={{width:60,accentColor:'#4f7cff',cursor:'pointer'}}/>
+        <span style={{fontSize:'.75rem',color:'#64748b',minWidth:14}}>{size}</span>
+      </div>
+
+      {/* Exam area */}
+      <div style={{flex:1,position:'relative',overflow:'hidden',display:'flex',flexDirection:'column'}}>
+        <canvas ref={canvasRef} style={{position:'absolute',inset:0,zIndex:drawMode?2:0,cursor:drawMode?(tool==='rubber'?'cell':'crosshair'):'default',pointerEvents:drawMode?'auto':'none',touchAction:'none'}} onMouseDown={startDraw} onMouseMove={doDraw} onMouseUp={stopDraw} onMouseLeave={stopDraw} onTouchStart={e=>{e.preventDefault();startDraw(e)}} onTouchMove={e=>{e.preventDefault();doDraw(e)}} onTouchEnd={stopDraw}/>
+
+        {rulerOn&&<div style={{position:'absolute',bottom:60,left:'50%',transform:'translateX(-50%)',background:'rgba(255,255,210,0.97)',border:'2px solid #bbb',borderRadius:6,height:36,width:'82%',maxWidth:520,zIndex:5,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 12px',fontSize:10,color:'#666',pointerEvents:'none'}}>{['0','5','10','15','20','25','30cm'].map(l=><span key={l}>{l}</span>)}</div>}
+
+        <div style={{position:'absolute',inset:0,zIndex:1,overflowY:'auto',padding:'1rem 1rem 5rem 1rem',pointerEvents:'none'}}>
+          <div style={{...S.card({maxWidth:680,margin:'0 auto',pointerEvents:drawMode?'none':'auto',background:drawMode?'rgba(255,255,255,0.75)':'#fff',backdropFilter:drawMode?'blur(2px)':'none'})}}>
+
+            {/* Paper header */}
+            <div style={{textAlign:'center',borderBottom:'2.5px solid #4f7cff',paddingBottom:12,marginBottom:16}}>
+              <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.15rem',color:'#2a4fd6'}}>{subject.icon} {subject.label} — {year} {paper}</div>
+              <p style={{fontSize:'.78rem',color:'#64748b',marginTop:4}}>
+                {isGrammarTest?`Read each question carefully · Total: ${totalMarks} marks`:`Type your answers in the boxes · Switch to Draw mode for working out · Total: ${totalMarks} marks`}
+              </p>
+              {/* Grammar test: read questions aloud tip */}
+              {isGrammarTest&&(
+                <div style={{background:'#f5f3ff',borderRadius:10,padding:'8px 12px',marginTop:8,fontSize:'.78rem',color:'#5b21b6',display:'inline-block'}}>
+                  🔊 Tap the <b>Read aloud</b> button on any question to hear it read to you
+                </div>
+              )}
+            </div>
+
+            {/* Questions */}
+            {(()=>{
+              let qNum=0;
+              return questions.map((q,i)=>{
+                if(q.type==='passage')return(<div key={i} style={{background:'#f0f7ff',borderLeft:'4px solid #4f7cff',borderRadius:8,padding:'1rem',marginBottom:16,fontSize:'.87rem',lineHeight:1.7,color:'#1e293b',whiteSpace:'pre-wrap',pointerEvents:'auto'}}>{q.q}</div>);
+                qNum++;const thisQNum=qNum;
+                return(
+                  <div key={i} style={{marginBottom:18,pointerEvents:'auto'}}>
+                    {/* Question header row */}
+                    <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6,flexWrap:'wrap'}}>
+                      <span style={{fontWeight:800,fontSize:'.8rem',color:'#4f7cff'}}>Question {thisQNum}</span>
+                      <span style={{background:'#eef1ff',color:'#2a4fd6',borderRadius:6,padding:'1px 7px',fontSize:'.7rem',fontWeight:700}}>{q.marks} mark{q.marks>1?'s':''}</span>
+                      {/* Read aloud button — always visible, works via Web Speech API */}
+                      <button
+                        onClick={()=>readQuestionAloud(q.q,i)}
+                        style={{padding:'2px 10px',borderRadius:8,border:`1.5px solid ${speakingIdx===i?'#22c55e':'#e2e8f0'}`,background:speakingIdx===i?'#f0fdf4':'#f4f7ff',color:speakingIdx===i?'#22c55e':'#64748b',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.72rem',cursor:'pointer',display:'flex',alignItems:'center',gap:4}}
+                      >
+                        {speakingIdx===i?'🔊 Reading…':'🔊 Read aloud'}
+                      </button>
+                      <button onClick={()=>openHelpForQ(q,thisQNum)} style={{marginLeft:'auto',padding:'2px 10px',borderRadius:8,border:'1.5px solid #ddd6fe',background:'#f5f3ff',color:'#8b5cf6',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.72rem',cursor:'pointer'}}>💡 Help</button>
+                    </div>
+
+                    {/* Question text */}
+                    <div style={{fontSize:'.9rem',lineHeight:1.65,marginBottom:8,whiteSpace:'pre-wrap'}}>{q.q}</div>
+
+                    {/* Answer input */}
+                    {q.options?(
+                      <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                        {q.options.map(opt=>(
+                          <label key={opt} style={{display:'flex',alignItems:'center',gap:8,cursor:'pointer',fontSize:'.9rem',padding:'6px 10px',border:`2px solid ${answers[i]===opt?'#4f7cff':'#e2e8f0'}`,borderRadius:9,background:answers[i]===opt?'#eef1ff':'#fff',transition:'all .15s',pointerEvents:'auto'}}>
+                            <input type="radio" name={`rq${i}`} value={opt} checked={answers[i]===opt} onChange={()=>setAnswers(a=>({...a,[i]:opt}))} style={{accentColor:'#4f7cff',width:16,height:16,cursor:'pointer'}}/>
+                            {opt}
+                          </label>
+                        ))}
+                      </div>
+                    ):(
+                      <textarea style={{...S.inp({minHeight:q.type==='long'||q.marks>=2?52:40,maxHeight:q.type==='long'||q.marks>=2?200:40,resize:q.type==='long'||q.marks>=2?'vertical':'none',pointerEvents:'auto',zIndex:3,position:'relative'})}} placeholder="Type your answer here..." value={answers[i]||''} onChange={e=>setAnswers(a=>({...a,[i]:e.target.value}))} rows={q.type==='long'||q.marks>=2?3:1} onFocus={e=>e.target.style.borderColor='#4f7cff'} onBlur={e=>e.target.style.borderColor='#e2e8f0'}/>
+                    )}
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        </div>
+
+        {/* Bottom bar */}
+        <div style={{position:'absolute',bottom:0,left:0,right:0,zIndex:10,padding:'8px 14px',background:'#fff',borderTop:'1px solid #e2e8f0',display:'flex',alignItems:'center',gap:10}}>
+          <button onClick={saveWork} style={S.btn('#eef1ff','#4f7cff',{padding:'8px 14px',fontSize:'.8rem',borderRadius:12,flexShrink:0})}>💾 Save</button>
+          <button onClick={()=>{setHelpQ(null);setHelpSteps([]);setGrammarTab('choose');setHelpOpen(true);}} style={S.btn('linear-gradient(135deg,#8b5cf6,#a78bfa)','#fff',{flex:1,padding:'9px',fontSize:'.82rem',borderRadius:12})}>🙋 Help — how to answer questions!</button>
+        </div>
+      </div>
+
+      {/* Toast */}
+      {toast&&<div style={{position:'fixed',bottom:80,left:'50%',transform:'translateX(-50%)',background:'#1e293b',color:'#fff',padding:'8px 20px',borderRadius:50,fontSize:'.85rem',fontWeight:600,zIndex:200,whiteSpace:'nowrap'}}>{toast}</div>}
+
+      {/* Help drawer */}
+      {helpOpen&&(
+        <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',zIndex:50,display:'flex',alignItems:'flex-end',justifyContent:'center'}} onClick={e=>{if(e.target===e.currentTarget)setHelpOpen(false)}}>
+          <div style={{background:'#fff',borderRadius:'24px 24px 0 0',padding:'1.5rem',width:'100%',maxWidth:700,maxHeight:'85vh',display:'flex',flexDirection:'column',boxShadow:'0 -8px 40px rgba(0,0,0,0.15)'}}>
+            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:12,flexShrink:0}}>
+              <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.15rem',color:'#8b5cf6'}}>💡 Help Centre</div>
+              <button onClick={()=>setHelpOpen(false)} style={{width:32,height:32,borderRadius:'50%',border:'none',background:'#f4f7ff',cursor:'pointer',fontSize:'1rem'}}>✕</button>
+            </div>
+            {/* Question picker */}
+            {!helpQ&&(
+              <div style={{flexShrink:0,marginBottom:14}}>
+                <div style={{fontSize:'.82rem',color:'#64748b',marginBottom:8,fontWeight:600}}>Pick a question for personalised help 👇</div>
+                <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:subject.id==='SPaG'?12:0}}>
+                  {nonPassageQs.map((q,i)=>(<button key={i} onClick={()=>openHelpForQ(q,i+1)} style={{padding:'5px 16px',borderRadius:8,border:'2px solid #e2e8f0',background:'#f4f7ff',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.82rem',cursor:'pointer',color:'#1e293b',transition:'all .15s'}} onMouseEnter={e=>{e.currentTarget.style.borderColor='#8b5cf6';e.currentTarget.style.background='#f5f3ff';e.currentTarget.style.color='#8b5cf6'}} onMouseLeave={e=>{e.currentTarget.style.borderColor='#e2e8f0';e.currentTarget.style.background='#f4f7ff';e.currentTarget.style.color='#1e293b'}}>Q{i+1}</button>))}
+                </div>
+                {subject.id==='SPaG'&&<GrammarQuickPanel/>}
+              </div>
+            )}
+            {/* Change Q button */}
+            {helpQ&&(
+              <div style={{flexShrink:0,marginBottom:10,display:'flex',alignItems:'center',gap:6,flexWrap:'wrap'}}>
+                <button onClick={()=>{setHelpQ(null);setHelpSteps([]);}} style={{padding:'4px 12px',borderRadius:8,border:'1.5px solid #e2e8f0',background:'#f4f7ff',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.78rem',cursor:'pointer',color:'#64748b'}}>← Back</button>
+                {nonPassageQs.map((q,i)=>(<button key={i} onClick={()=>openHelpForQ(q,i+1)} style={{padding:'3px 10px',borderRadius:8,border:`2px solid ${helpQ?.qNum===i+1?'#8b5cf6':'#e2e8f0'}`,background:helpQ?.qNum===i+1?'#f5f3ff':'#f4f7ff',fontFamily:"'Nunito',sans-serif",fontWeight:700,fontSize:'.78rem',cursor:'pointer',color:helpQ?.qNum===i+1?'#8b5cf6':'#64748b'}}>Q{i+1}</button>))}
+              </div>
+            )}
+            <div style={{flex:1,overflowY:'auto'}}>
+              {helpQ&&<SmartHelpContent q={helpQ.q} qNum={helpQ.qNum} subject={subject.id} helpSteps={helpSteps} helpLoading={helpLoading}/>}
+              {!helpQ&&subject.id!=='SPaG'&&<div style={{color:'#64748b',fontSize:'.88rem',textAlign:'center',padding:'2rem 0'}}>👆 Pick a question above to get personalised help!</div>}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══ RESULTS ══ */
+function ResultsScreen({scored,total,pct,subject,year,paper,user,onHome,onRetry}){
+  let stars,label,msg,bg,col;
+  if(pct>=90){stars='⭐⭐⭐';label='Outstanding! 🎉';msg='You are a SATs superstar — incredible work!';bg='#f0fdf4';col='#22c55e'}
+  else if(pct>=75){stars='⭐⭐⭐';label='Brilliant! 🌟';msg='Really strong work — keep it up!';bg='#eef1ff';col='#4f7cff'}
+  else if(pct>=55){stars='⭐⭐';label='Good effort! 👏';msg='Solid work — more practice will help!';bg='#fffbeb';col='#f59e0b'}
+  else if(pct>=35){stars='⭐';label='Keep going! 💪';msg='Every paper makes you better — try again!';bg='#fef2f2';col='#ef4444'}
+  else{stars='📚';label="Don't give up!";msg='Practice makes perfect — you can do it!';bg='#f5f3ff';col='#8b5cf6'}
+  useEffect(()=>{
+    const lb=store.get('ks2_lb',[]).filter(e=>e.ts>Date.now()-7*24*60*60*1000);
+    lb.push({name:user.name,avatar:user.avatar,subj:subject.id,paper:`${year} ${paper}`,pct,ts:Date.now()});store.set('ks2_lb',lb);
+    const users=store.get('ks2_users',{});const k=`${subject.id}|${year}|${paper}`;
+    if(!users[user.u].done)users[user.u].done=[];if(!users[user.u].done.includes(k))users[user.u].done.push(k);store.set('ks2_users',users);
+  },[]);
+  return(
+    <div style={{minHeight:'100vh',background:'#f4f7ff',display:'flex',alignItems:'center',justifyContent:'center',padding:'2rem'}}>
+      <div style={{...S.card({textAlign:'center',width:'100%',maxWidth:400})}}>
+        <div style={{fontSize:'1.8rem',letterSpacing:3,marginBottom:12}}>{stars}</div>
+        <div style={{width:120,height:120,borderRadius:'50%',background:bg,margin:'0 auto 16px',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
+          <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'2.6rem',lineHeight:1,color:col}}>{scored}</div>
+          <div style={{fontSize:'.9rem',color:col,opacity:.75}}>/ {total}</div>
+        </div>
+        <div style={{fontFamily:"'Baloo 2',cursive",fontSize:'1.4rem',marginBottom:6}}>{label}</div>
+        <p style={{color:'#64748b',fontSize:'.9rem',marginBottom:'1.5rem',lineHeight:1.5}}>{msg}</p>
+        <div style={{display:'flex',flexDirection:'column',gap:10}}>
+          <button onClick={onHome} style={S.btn('#4f7cff','#fff',{padding:'0.8rem'})}>🏠 Back to Home</button>
+          <button onClick={onRetry} style={S.btn('#eef1ff','#4f7cff',{padding:'0.8rem'})}>📋 Try Another Paper</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ══ ROOT APP ══ */
+function App(){
+  const [screen,setScreen]=useState('login');
+  const [user,setUser]=useState(null);
+  const [subject,setSubject]=useState(null);
+  const [year,setYear]=useState(null);
+  const [paper,setPaper]=useState(null);
+  const [result,setResult]=useState(null);
+  function handleLogin(u){setUser(u);setScreen('home');}
+  function handleSubject(s){setSubject(s);setScreen('papers');}
+  function handlePaper(yr,p){setYear(yr);setPaper(p);setScreen('exam');}
+  function handleDone(scored,total,pct){setResult({scored,total,pct});setScreen('results');}
+  function handleLogout(){setUser(null);setScreen('login');}
+  useEffect(()=>{
+    const lb=store.get('ks2_lb',[]);
+    if(!lb.length)store.set('ks2_lb',[
+      {name:'Amara K.',avatar:'🦁',subj:'Maths',paper:'2024 Paper 2 (Reasoning)',pct:96,ts:Date.now()-3600000},
+      {name:'Jake T.',avatar:'🐸',subj:'Arithmetic',paper:'2023 Paper 1',pct:91,ts:Date.now()-7200000},
+      {name:'Sofia R.',avatar:'🦋',subj:'Reading',paper:'2024 Paper 1',pct:85,ts:Date.now()-10800000},
+      {name:'Leo M.',avatar:'🐧',subj:'SPaG',paper:'2022 Paper 1',pct:78,ts:Date.now()-14400000},
+    ]);
+  },[]);
+  if(screen==='login')return <LoginScreen onLogin={handleLogin}/>;
+  if(screen==='home')return <HomeScreen user={user} onSubject={handleSubject} onLogout={handleLogout}/>;
+  if(screen==='papers')return <PapersScreen user={user} subject={subject} onBack={()=>setScreen('home')} onPaper={handlePaper}/>;
+  if(screen==='exam')return <ExamScreen user={user} subject={subject} year={year} paper={paper} onCancel={()=>setScreen('papers')} onDone={handleDone}/>;
+  if(screen==='results')return <ResultsScreen {...result} subject={subject} year={year} paper={paper} user={user} onHome={()=>setScreen('home')} onRetry={()=>setScreen('papers')}/>;
+  return null;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
