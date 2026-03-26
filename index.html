@@ -391,7 +391,8 @@ function GrammarQuickPanel(){
 
 /* ══ LOGIN ══ */
 function LoginScreen({onLogin}){
-  const [mode,setMode]=useState('signup');
+  const existingUsers=store.get('ks2_users',{});
+  const [mode,setMode]=useState(Object.keys(existingUsers).length>0?'login':'signup');
   const [name,setName]=useState('');
   const [user,setUser]=useState('');
   const [pass,setPass]=useState('');
@@ -430,7 +431,7 @@ function LoginScreen({onLogin}){
         {['Username','Password'].map((lbl,i)=>(<div key={lbl} style={{marginBottom:'.9rem'}}><label style={{display:'block',fontSize:'.75rem',fontWeight:700,color:'#64748b',textTransform:'uppercase',letterSpacing:'.8px',marginBottom:'.3rem'}}>{lbl}</label><input style={S.inp()} type={i===1?'password':'text'} placeholder={i===0?'e.g. lily2025':'••••••••'} value={i===0?user:pass} onChange={e=>i===0?setUser(e.target.value):setPass(e.target.value)} onFocus={e=>e.target.style.borderColor='#4f7cff'} onBlur={e=>e.target.style.borderColor='#e2e8f0'} onKeyDown={e=>e.key==='Enter'&&submit()}/></div>))}
         {err&&<div style={{background:'#fef2f2',color:'#ef4444',borderRadius:10,padding:'8px 12px',fontSize:'.85rem',marginBottom:'.75rem',fontWeight:600}}>{err}</div>}
         <button style={S.btn('#4f7cff','#fff',{width:'100%',padding:'0.8rem'})} onClick={submit}>{mode==='signup'?'🚀 Sign Up & Start!':'🔑 Sign In'}</button>
-        <div style={{textAlign:'center',marginTop:'.9rem',fontSize:'.85rem',color:'#64748b'}}>{mode==='signup'?'Already have an account? ':"Don't have an account? "}<span style={{color:'#4f7cff',fontWeight:700,cursor:'pointer'}} onClick={()=>{setMode(m=>m==='signup'?'login':'signup');setErr('')}}>{mode==='signup'?'Sign in':'Sign up'}</span></div>
+        <div style={{textAlign:'center',marginTop:'.9rem',fontSize:'.85rem',color:'#64748b'}}>{mode==='signup'?'Already have an account? ':"Don't have an account? "}<span style={{color:'#4f7cff',fontWeight:700,cursor:'pointer'}} onClick={()=>{setMode(m=>m==='signup'?'login':'signup');setErr('');setUser('');setPass('');setName('')}}>{mode==='signup'?'Sign in':'Sign up'}</span></div>
       </div>
     </div>
   );
@@ -808,17 +809,18 @@ function ResultsScreen({scored,total,pct,subject,year,paper,user,onHome,onRetry}
 
 /* ══ ROOT APP ══ */
 function App(){
-  const [screen,setScreen]=useState('login');
-  const [user,setUser]=useState(null);
+  const savedSession=store.get('ks2_session',null);
+  const [screen,setScreen]=useState(savedSession?'home':'login');
+  const [user,setUser]=useState(savedSession);
   const [subject,setSubject]=useState(null);
   const [year,setYear]=useState(null);
   const [paper,setPaper]=useState(null);
   const [result,setResult]=useState(null);
-  function handleLogin(u){setUser(u);setScreen('home');}
+  function handleLogin(u){setUser(u);setScreen('home');store.set('ks2_session',u);}
   function handleSubject(s){setSubject(s);setScreen('papers');}
   function handlePaper(yr,p){setYear(yr);setPaper(p);setScreen('exam');}
   function handleDone(scored,total,pct){setResult({scored,total,pct});setScreen('results');}
-  function handleLogout(){setUser(null);setScreen('login');}
+  function handleLogout(){setUser(null);setScreen('login');store.set('ks2_session',null);}
   useEffect(()=>{
     const lb=store.get('ks2_lb',[]);
     if(!lb.length)store.set('ks2_lb',[
